@@ -17,12 +17,12 @@
 - [x] Plan preview panel with copy-to-clipboard, VG pool visualisation
 - [x] Storage model + parser tests (9 tests total), GUI screenshot in README
 
-## v0.4 — Guarded execution (implemented 2026-12-20, lab verification pending)
+## v0.4 — Guarded execution (implemented 2026-12-20, lab-verified same day)
 - [x] Executor via pkexec (per privileged command), typed confirmation, audit log
 - [x] Command allow-list, stop-on-first-failure with partial-state reporting
 - [x] GUI Apply dialog (disabled in demo mode); CLI `--apply --confirm`
 - [x] Integration test written for loop devices (init → create → extend → snapshot)
-- [ ] Run the integration test in a lab VM (loop devices unavailable in the dev container)
+- [x] Integration test passed in a Fedora VMware VM on a loop device (2026-12-20, 1 passed in 5.07s)
 - [x] Post-apply verification steps (`lvs`, `df -h`) included in plans
 
 ## v0.5 — Audit & hardening (done, 2026-12-20)

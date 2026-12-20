@@ -13,9 +13,10 @@ name can destroy data. LVM Studio makes the storage layout visible
 **exact commands** it will run before anything is executed.
 
 > ⚠️ **Alpha software.** Execution is guarded (typed confirmation, command
-> allow-list, audit log, pkexec), but it has not yet been lab-verified on real
-> loop devices — the integration test is ready and must be run in a VM first
-> (see below). Do not point it at disks holding data you care about.
+> allow-list, audit log, pkexec) and the full lifecycle was lab-verified on a
+> real loop device in a Fedora VM on 2026-12-20 (init → create LV → extend →
+> snapshot, integration test passed). Still alpha: do not point it at disks
+> holding data you care about without a backup.
 
 ## Features
 
@@ -29,7 +30,7 @@ name can destroy data. LVM Studio makes the storage layout visible
 | Plan: LV snapshot | ✅ preview |
 | Input validation (names, sizes, devices; injection-safe) | ✅ tested |
 | Desktop GUI (PySide6) on real scan data, system-disk locking, plan preview + copy | ✅ |
-| Guarded execution: typed confirmation, preflight revalidation, allow-list, pkexec, audit log | ✅ (lab verification pending) |
+| Guarded execution: typed confirmation, preflight revalidation, allow-list, pkexec, audit log | ✅ (lab-verified 2026-12-20) |
 | Windows backend (Storage Spaces) | 🗓 later |
 
 ## Safety model
@@ -83,6 +84,7 @@ lvm-studio-gui --demo     # sample data, for demos/screenshots
 ```
 
 ![LVM Studio GUI (demo data)](docs/assets/gui-demo.png)
+
 
 ## Architecture
 

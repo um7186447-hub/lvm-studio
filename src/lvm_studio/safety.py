@@ -68,7 +68,11 @@ def preflight(plan: Plan, snapshot: StorageSnapshot) -> list[str]:
 
     if plan.kind in {"create_lv", "extend_lv", "snapshot"}:
         if not snapshot.lvm_available:
-            return ["LVM tools unavailable; cannot revalidate VG/LV state. Refusing."]
+            reason = {
+                "missing": "LVM tools not installed",
+                "permission": "LVM state needs privileges to read",
+            }.get(snapshot.lvm_status, "LVM scan failed")
+            return [f"{reason}; cannot revalidate VG/LV state. Refusing."]
         vg = next((v for v in snapshot.vgs if v.name == plan.vg), None)
         if vg is None:
             return [f"Volume group {plan.vg!r} no longer exists."]

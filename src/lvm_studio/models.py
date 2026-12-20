@@ -111,6 +111,8 @@ class StorageSnapshot:
     vgs: list[VolumeGroup] = field(default_factory=list)
     lvs: list[LogicalVolume] = field(default_factory=list)
     lvm_available: bool = False
+    # ok | missing (tools not installed) | permission (need privileges) | error
+    lvm_status: str = "error"
     source: str = "real scan"
 
     def lvs_in(self, vg_name: str) -> list[LogicalVolume]:

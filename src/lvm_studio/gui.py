@@ -42,7 +42,7 @@ from . import __version__
 from .core import Plan, plan_create_lv, plan_extend_lv, plan_init, plan_snapshot
 from .executor import ConfirmationError, ExecutorError, PlanExecutor
 from .models import StorageSnapshot, VolumeGroup
-from .scanner import collect_snapshot, sample_snapshot
+from .scanner import collect_snapshot, collect_snapshot_privileged, sample_snapshot
 
 SEGMENT_COLORS = ["#f2a7c3", "#b9a7e8", "#e8b45a", "#7fd6a4", "#8ecae6", "#ffb4a2"]
 
@@ -143,12 +143,28 @@ class ApplyWorker(QThread):
             self.succeeded.emit(result)
 
 
+class PrivilegedScanWorker(QThread):
+    """Runs the pkexec read-only scan off the UI thread."""
+
+    succeeded = Signal(object)
+    failed = Signal(str)
+
+    def run(self) -> None:
+        try:
+            snapshot = collect_snapshot_privileged()
+        except Exception as exc:  # noqa: BLE001 - propagate, never die silently
+            self.failed.emit(f"Privileged scan failed: {exc}")
+        else:
+            self.succeeded.emit(snapshot)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, snapshot: StorageSnapshot) -> None:
         super().__init__()
         self.snapshot = snapshot
         self.current_plan: Plan | None = None
         self._worker: ApplyWorker | None = None
+        self._scan_worker: PrivilegedScanWorker | None = None
         self.setWindowTitle(f"LVM Studio {__version__} — Linux LVM manager")
         self.resize(1180, 760)
         self.setStyleSheet(STYLE)
@@ -176,6 +192,13 @@ class MainWindow(QMainWindow):
         self.badge = QLabel()
         self.badge.setObjectName("badge")
         header.addWidget(self.badge, alignment=Qt.AlignmentFlag.AlignVCenter)
+        self.privileged_scan_button = QPushButton("🔑 Scan with privileges")
+        self.privileged_scan_button.setToolTip(
+            "List PV/VG/LV via pkexec (read-only pvs/vgs/lvs only)")
+        self.privileged_scan_button.clicked.connect(self._privileged_rescan)
+        self.privileged_scan_button.hide()
+        header.addWidget(self.privileged_scan_button,
+                         alignment=Qt.AlignmentFlag.AlignVCenter)
         refresh = QPushButton("↻ Rescan")
         refresh.clicked.connect(self._rescan)
         header.addWidget(refresh, alignment=Qt.AlignmentFlag.AlignVCenter)
@@ -326,9 +349,15 @@ class MainWindow(QMainWindow):
     # -------------------------------------------------------------- data
     def _load_snapshot(self) -> None:
         snap = self.snapshot
-        self.badge.setText(
-            f"● {snap.source}" + ("" if snap.lvm_available else " · LVM tools not found")
-        )
+        lvm_note = {
+            "ok": "",
+            "missing": " · LVM tools not installed",
+            "permission": " · LVM needs privileges to list PV/VG/LV",
+            "error": " · LVM scan failed",
+        }[snap.lvm_status]
+        self.badge.setText(f"● {snap.source}{lvm_note}")
+        self.privileged_scan_button.setVisible(
+            snap.lvm_status == "permission" and snap.source != "demo data")
         self.disk_list.blockSignals(True)
         self.disk_list.clear()
         candidates = {disk.path for disk in snap.pv_candidates()}
@@ -379,7 +408,12 @@ class MainWindow(QMainWindow):
             f"Disks: {len(snap.disks)}    ·    PVs: {len(snap.pvs)}    ·    "
             f"VGs: {len(snap.vgs)}    ·    LVs: {len(snap.lvs)}    ·    "
             f"VG free space: {total_free:g}G"
-            + ("" if snap.lvm_available else "    ·    LVM tools not found on this machine")
+            + ("" if snap.lvm_available else
+               "    ·    " + {
+                   "missing": "install lvm2 to see PV/VG/LV",
+                   "permission": "run with privileges to see PV/VG/LV",
+                   "error": "LVM scan failed",
+               }.get(snap.lvm_status, "LVM unavailable"))
         )
         self.vg_combo.blockSignals(True)
         self.vg_combo.clear()
@@ -405,6 +439,31 @@ class MainWindow(QMainWindow):
             if vg else "No VG selected."
         )
         self._refresh_plan()
+
+    def _privileged_rescan(self) -> None:
+        self.privileged_scan_button.setEnabled(False)
+        self.statusBar().showMessage(
+            "Waiting for authentication — read-only pvs/vgs/lvs via pkexec…")
+        self._scan_worker = PrivilegedScanWorker()
+        self._scan_worker.succeeded.connect(self._on_privileged_scan)
+        self._scan_worker.failed.connect(self._on_privileged_scan_failed)
+        self._scan_worker.start()
+
+    def _on_privileged_scan(self, snapshot) -> None:
+        self.privileged_scan_button.setEnabled(True)
+        if snapshot.lvm_available:
+            self.snapshot = snapshot
+            self._load_snapshot()
+            self._refresh_plan()
+            self.statusBar().showMessage("Privileged scan complete (read-only).", 4000)
+        else:
+            self.statusBar().showMessage(
+                "Privileged scan did not return LVM state "
+                "(authentication cancelled or denied?).", 6000)
+
+    def _on_privileged_scan_failed(self, error: str) -> None:
+        self.privileged_scan_button.setEnabled(True)
+        QMessageBox.warning(self, "Privileged scan", error)
 
     def _rescan(self) -> None:
         if self.snapshot.source == "demo data":

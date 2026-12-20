@@ -5,10 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 
 ## [Unreleased]
 
+### Added
+- "Scan with privileges" button: when PV/VG/LV listing needs privileges,
+  the GUI offers a pkexec read-only scan (pvs/vgs/lvs only) instead of
+  requiring the whole GUI to run as root.
+
+### Fixed
+- Scanner no longer reports "LVM tools not found" when pvs/vgs/lvs fail
+  for lack of privileges (Fedora non-root: exit 5, Permission denied on
+  /run/lock/lvm — found in the VM lab test). Status is now classified
+  ok/missing/permission/error, with a read-only --nolocking retry, and
+  the GUI/safety messages say which case it is.
+
 ### Planned
 - PySide6 desktop GUI bound to the real read-only scan
 - Guarded execution (plan → confirm → apply → verify) tested on loop devices in a VM
 - Packaging: `.deb` and AppImage
+
+## [Unreleased]
+
+### Verified
+- Loop-device integration test passed on real LVM in a Fedora VMware VM
+  (2026-12-20): full lifecycle init → create LV (ext4) → extend → snapshot,
+  1 passed in 5.07s. Unit suite in the same VM: 33 passed, 1 skipped.
 
 ## [0.5.1] - 2026-12-20
 
