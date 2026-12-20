@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LVM Tool — prototype Linux</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:rgba(255,255,255,.055); --line:rgba(255,255,255,.13);
+    --text:#f4f1ea; --muted:#a9b2c8; --gold:#e8b45a; --pink:#f2a7c3; --lav:#b9a7e8;
+    --ok:#7fd6a4; --danger:#ff9a9a; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--text);
+    background:
+      radial-gradient(900px 500px at 85% -10%,rgba(185,167,232,.28),transparent 60%),
+      radial-gradient(800px 480px at 0% 110%,rgba(232,180,90,.18),transparent 60%),
+      linear-gradient(160deg,#0b1020,#101a33 55%,#0b1020);min-height:100vh}
+  main{max-width:1180px;margin:0 auto;padding:34px 22px 56px}
+  header{display:flex;justify-content:space-between;gap:20px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}
+  .kicker{letter-spacing:.14em;font-size:12px;color:var(--gold);font-weight:700}
+  h1{margin:6px 0 8px;font-size:clamp(30px,5vw,52px);line-height:1.08;font-weight:800}
+  h1 .grad{background:linear-gradient(90deg,var(--pink),var(--lav));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--muted);max-width:640px;line-height:1.8;margin:0}
+  .badge{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 14px;color:var(--muted);font-size:13px}
+  .badge b{color:var(--ok)}
+  .grid{display:grid;grid-template-columns:1.25fr .95fr;gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);background:var(--panel);border-radius:22px;padding:20px;backdrop-filter:blur(10px)}
+  .card h2{margin:0 0 4px;font-size:19px}
+  .hint{color:var(--muted);font-size:13.5px;line-height:1.7;margin:0 0 16px}
+  .flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0 18px;direction:ltr}
+  .node{border:1px solid var(--line);border-radius:14px;padding:10px 13px;background:rgba(0,0,0,.22);font-family:var(--mono);font-size:13px}
+  .node small{display:block;color:var(--muted);font-family:inherit;margin-top:3px}
+  .arrow{color:var(--gold);font-weight:800}
+  .disk{display:flex;justify-content:space-between;gap:12px;align-items:center;border:1px solid var(--line);
+    border-radius:16px;padding:13px 15px;margin-bottom:10px;background:rgba(0,0,0,.18)}
+  .disk code,.mono{font-family:var(--mono);direction:ltr;unicode-bidi:embed}
+  .disk small{color:var(--muted);display:block;margin-top:3px;line-height:1.6}
+  .locked{color:var(--danger);font-size:12.5px;border:1px solid rgba(255,154,154,.4);padding:6px 10px;border-radius:999px;white-space:nowrap}
+  .switch{position:relative;width:48px;height:27px;flex:none}
+  .switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2}
+  .track{position:absolute;inset:0;border-radius:999px;background:rgba(255,255,255,.14);transition:.2s}
+  .track:after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:21px;height:21px;border-radius:50%;background:#fff;transition:.2s}
+  .switch input:checked + .track{background:linear-gradient(90deg,var(--pink),var(--lav))}
+  .switch input:checked + .track:after{transform:translateX(-21px)}
+  .pool{margin-top:18px}
+  .pool-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:9px}
+  .bar{display:flex;height:44px;border-radius:14px;overflow:hidden;border:1px solid var(--line);direction:ltr;background:rgba(255,255,255,.06)}
+  .seg{display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;min-width:0;
+    white-space:nowrap;overflow:hidden;padding:0 6px;color:#141021;font-weight:700;transition:width .35s}
+  .seg.lv1{background:linear-gradient(90deg,var(--pink),#f6c6d8)}
+  .seg.lv2{background:linear-gradient(90deg,var(--lav),#d3c8f4)}
+  .seg.lv3{background:linear-gradient(90deg,var(--gold),#f2d49a)}
+  .seg.free{background:repeating-linear-gradient(45deg,rgba(255,255,255,.09) 0 8px,rgba(255,255,255,.03) 8px 16px);color:var(--muted)}
+  label{display:block;font-size:13.5px;color:var(--muted);margin:14px 0 7px}
+  input[type=text],select{width:100%;padding:12px 13px;border-radius:13px;border:1px solid var(--line);
+    background:rgba(0,0,0,.28);color:var(--text);font-size:15px;outline:none}
+  input[type=text]:focus,select:focus{border-color:var(--lav)}
+  .ltr{direction:ltr;text-align:left;font-family:var(--mono)}
+  input[type=range]{width:100%;accent-color:var(--pink)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:560px){.row{grid-template-columns:1fr}}
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  .tab{border:1px solid var(--line);background:transparent;color:var(--muted);border-radius:999px;
+    padding:9px 15px;cursor:pointer;font:inherit;font-size:14px}
+  .tab.active{color:#141021;background:linear-gradient(90deg,var(--pink),var(--lav));border-color:transparent;font-weight:700}
+  button.primary{width:100%;margin-top:18px;border:0;border-radius:15px;padding:14px;cursor:pointer;font:inherit;
+    font-weight:800;font-size:15.5px;color:#141021;background:linear-gradient(90deg,var(--gold),var(--pink))}
+  button.ghost{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:12px;
+    padding:9px 14px;cursor:pointer;font:inherit;font-size:13.5px}
+  .msg{min-height:24px;margin-top:12px;font-size:14px;line-height:1.7}
+  .msg.ok{color:var(--ok)} .msg.err{color:var(--danger)}
+  pre{direction:ltr;text-align:left;font-family:var(--mono);font-size:13.5px;line-height:1.75;white-space:pre-wrap;
+    word-break:break-word;background:#070b16;border:1px solid var(--line);border-radius:16px;padding:16px;margin:0;min-height:150px}
+  .term-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+  .dots{display:flex;gap:7px;direction:ltr}.dots i{width:11px;height:11px;border-radius:50%;display:block}
+  .safety{margin-top:18px}
+  .safety li{margin:8px 0;color:var(--muted);line-height:1.75}
+  .safety b{color:var(--text)}
+  footer{color:var(--muted);font-size:13px;line-height:1.8;margin-top:20px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <div class="kicker">LINUX FIRST · PROTOTYPE v0.1</div>
+      <h1>LVM بلا <span class="grad">عذاب les commandes</span></h1>
+      <p class="sub">كتختار الديسك والحجم بالعين، والأداة كتوجد ليك الخطة والكوموند بالضبط — وكتوريهوم ليك قبل ما يتنفذ أي شيء.</p>
+    </div>
+    <div class="badge">الوضع الحالي: <b>معاينة فقط</b> · حتى كوموند ما كتتنفذ</div>
+  </header>
+
+  <div class="grid">
+    <section class="card">
+      <h2>١ · الديسكات والـpool</h2>
+      <p class="hint">هادو بيانات تجريبية للتجربة. فالنسخة الحقيقية غادي يتقراو من <span class="mono">lsblk</span> و<span class="mono">pvs / vgs / lvs</span> بلا ما نبدلو حتى حاجة.</p>
+
+      <div class="flow">
+        <div class="node">Disk<small>الديسك الحقيقي</small></div><span class="arrow">→</span>
+        <div class="node">PV<small>Physical Volume</small></div><span class="arrow">→</span>
+        <div class="node">VG<small>Volume Group · الـpool</small></div><span class="arrow">→</span>
+        <div class="node">LV<small>Logical Volume</small></div>
+      </div>
+
+      <div class="disk">
+        <div><code>/dev/sda</code> · 120G<small>ديسك النظام — فيه / و /boot</small></div>
+        <span class="locked">🔒 مقفل للحماية</span>
+      </div>
+      <div class="disk">
+        <div><code>/dev/sdb</code> · 20G<small>ديسك خاوي للتجربة</small></div>
+        <label class="switch" aria-label="استعمال sdb"><input type="checkbox" id="pv-sdb" checked><span class="track"></span></label>
+      </div>
+      <div class="disk">
+        <div><code>/dev/sdc</code> · 10G<small>ديسك ثاني، يقدر يزيد للـpool</small></div>
+        <label class="switch" aria-label="استعمال sdc"><input type="checkbox" id="pv-sdc"><span class="track"></span></label>
+      </div>
+
+      <div class="pool">
+        <div class="pool-head">
+          <strong class="mono" id="vg-title">vg_data</strong>
+          <span class="mono" id="pool-stats"></span>
+        </div>
+        <div class="bar" id="pool-bar"></div>
+        <p class="hint" style="margin-top:10px" id="pool-note"></p>
+      </div>
+
+      <div class="card safety" style="margin-top:6px">
+        <h2>قواعد الأمان</h2>
+        <ul>
+          <li><b>ديسك النظام مقفل:</b> ما كيبانش كخيار للـPV.</li>
+          <li><b>المعاينة قبل التنفيذ:</b> كتشوف الكوموند كاملين وشنو غادي يوقع.</li>
+          <li><b>تأكيد صريح:</b> العمليات الخطيرة بحال <span class="mono">pvcreate</span> خاصها كتابة اسم الديسك.</li>
+          <li><b>التجربة أولاً:</b> أول تنفيذ حقيقي يكون على ديسك لابو داخل VM، ماشي على ديسك فيه data.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>٢ · شنو بغيتي تدير؟</h2>
+        <p class="hint">بدّل العملية، وغادي تتبدل الخطة والكوموند لتحت مباشرة.</p>
+        <div class="tabs">
+          <button class="tab active" data-op="create">نخلق LV</button>
+          <button class="tab" data-op="extend">نكبّر LV</button>
+          <button class="tab" data-op="snapshot">Snapshot</button>
+          <button class="tab" data-op="init">نبدا VG جديد</button>
+        </div>
+
+        <div id="form-create">
+          <div class="row">
+            <div><label>اسم الـLV</label><input type="text" id="lv-name" class="ltr" value="lv_projets"></div>
+            <div><label>Filesystem</label>
+              <select id="lv-fs" class="ltr"><option>ext4</option><option>xfs</option><option>btrfs</option><option>none</option></select></div>
+          </div>
+          <label>الحجم: <b class="mono" id="lv-size-label">4G</b></label>
+          <input type="range" id="lv-size" min="1" max="15" value="4">
+          <label>Point de montage (اختياري)</label>
+          <input type="text" id="lv-mount" class="ltr" value="/mnt/projets">
+        </div>
+
+        <div id="form-extend" hidden>
+          <label>الـLV اللي غادي يكبر</label>
+          <select id="extend-lv" class="ltr"></select>
+          <label>شحال نزيد: <b class="mono" id="extend-label">+3G</b></label>
+          <input type="range" id="extend-size" min="1" max="10" value="3">
+        </div>
+
+        <div id="form-snapshot" hidden>
+          <label>الـLV الأصلي</label>
+          <select id="snap-lv" class="ltr"></select>
+          <label>حجم الـsnapshot: <b class="mono" id="snap-label">2G</b></label>
+          <input type="range" id="snap-size" min="1" max="8" value="2">
+        </div>
+
+        <div id="form-init" hidden>
+          <label>اسم الـVG الجديد</label>
+          <input type="text" id="vg-name" class="ltr" value="vg_data">
+          <p class="hint">غادي يستعمل الديسكات اللي مختارين على اليسار. <b style="color:var(--danger)">رد البال:</b> <span class="mono">pvcreate</span> كيمسح signatures اللي كاينين فالديسك.</p>
+        </div>
+
+        <button class="primary" id="apply">طبّق على التجربة وشوف النتيجة</button>
+        <div class="msg" id="msg"></div>
+      </div>
+
+      <div class="card" style="margin-top:18px">
+        <div class="term-head">
+          <div class="dots"><i style="background:#ff9a9a"></i><i style="background:#e8b45a"></i><i style="background:#7fd6a4"></i></div>
+          <button class="ghost" id="copy">نسخ الكوموند</button>
+        </div>
+        <pre id="commands"></pre>
+      </div>
+    </section>
+  </div>
+
+  <footer>Prototype للتجربة والحكم على الفكرة والواجهة — ماشي أداة تنفيذ بعد. التنفيذ الحقيقي يجي من بعد ما نتافقو على الشكل ونتجربوه على ديسك لابو.</footer>
+</main>
+
+<script>
+const state = {
+  op: "create",
+  lvs: [
+    {name:"lv_home", size:10, fs:"ext4", cls:"lv1"},
+    {name:"lv_backup", size:5, fs:"xfs", cls:"lv2"},
+  ],
+};
+const $ = id => document.getElementById(id);
+const NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+
+function poolTotal(){
+  return ($("pv-sdb").checked ? 20 : 0) + ($("pv-sdc").checked ? 10 : 0);
+}
+function used(){ return state.lvs.reduce((a,l)=>a+l.size,0); }
+function free(){ return poolTotal() - used(); }
+
+function renderPool(){
+  const total = poolTotal(), bar = $("pool-bar");
+  $("vg-title").textContent = $("vg-name").value || "vg_data";
+  $("pool-stats").textContent = total ? `${used()}G used · ${free()}G free · ${total}G total` : "no PV selected";
+  bar.innerHTML = "";
+  if(!total){
+    bar.innerHTML = '<div class="seg free" style="width:100%">ختار ديسك واحد على الأقل</div>';
+  } else {
+    state.lvs.forEach(l=>{
+      const d=document.createElement("div");
+      d.className="seg "+l.cls; d.style.width=(l.size/total*100)+"%";
+      d.textContent=`${l.name} ${l.size}G`; bar.appendChild(d);
+    });
+    if(free()>0){
+      const d=document.createElement("div");
+      d.className="seg free"; d.style.width=(free()/total*100)+"%";
+      d.textContent=`free ${free()}G`; bar.appendChild(d);
+    }
+  }
+  $("pool-note").textContent = total
+    ? "الـVG هو الـpool: الـLVs كيتقطعو منو، واللي بقى free تقدر تزيد بيه LV جديد ولا تكبّر واحد كاين."
+    : "بلا PV ما كاين لا VG لا LV. فعّل ديسك تجريبي من الفوق.";
+  const opts = state.lvs.map(l=>`<option value="${l.name}">${l.name} (${l.size}G · ${l.fs})</option>`).join("");
+  $("extend-lv").innerHTML = opts; $("snap-lv").innerHTML = opts;
+}
+
+function plan(){
+  const vg = $("vg-name").value.trim() || "vg_data";
+  if(state.op==="init"){
+    const pvs=[...($("pv-sdb").checked?["/dev/sdb"]:[]),...($("pv-sdc").checked?["/dev/sdc"]:[])];
+    if(!pvs.length) return "# ختار ديسك واحد على الأقل من اليسار";
+    return ["# ⚠ pvcreate كيمسح signatures اللي كاينين — تأكد من الديسك",
+      ...pvs.map(p=>`sudo pvcreate ${p}`),
+      `sudo vgcreate ${vg} ${pvs.join(" ")}`, `sudo vgs ${vg}`].join("\n");
+  }
+  if(state.op==="create"){
+    const name=$("lv-name").value.trim(), size=+$("lv-size").value, fs=$("lv-fs").value, mount=$("lv-mount").value.trim();
+    const lines=[`sudo lvcreate -L ${size}G -n ${name||"…"} ${vg}`];
+    if(fs!=="none") lines.push(`sudo mkfs.${fs} /dev/${vg}/${name||"…"}`);
+    if(mount) lines.push(`sudo mkdir -p ${mount}`, `sudo mount /dev/${vg}/${name||"…"} ${mount}`,
+      "# للتركيب عند الإقلاع: زيد سطر فـ /etc/fstab بالـUUID");
+    lines.push(`sudo lvs /dev/${vg}/${name||"…"}`);
+    return lines.join("\n");
+  }
+  if(state.op==="extend"){
+    const name=$("extend-lv").value, add=+$("extend-size").value;
+    return [`sudo lvextend -L +${add}G --resizefs /dev/${vg}/${name}`,
+      `sudo lvs /dev/${vg}/${name}`, `df -h /dev/${vg}/${name}`].join("\n");
+  }
+  const name=$("snap-lv").value, size=+$("snap-size").value;
+  return [`sudo lvcreate --snapshot -L ${size}G -n ${name}_snap /dev/${vg}/${name}`,
+    `sudo lvs /dev/${vg}/${name}_snap`,
+    "# راقب Data% — الـsnapshot كيتعمر مع التبديلات"].join("\n");
+}
+
+function refresh(){
+  $("lv-size-label").textContent = $("lv-size").value+"G";
+  $("extend-label").textContent = "+"+$("extend-size").value+"G";
+  $("snap-label").textContent = $("snap-size").value+"G";
+  renderPool();
+  $("commands").textContent = plan();
+}
+
+document.querySelectorAll(".tab").forEach(tab=>{
+  tab.onclick=()=>{
+    document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+    tab.classList.add("active"); state.op=tab.dataset.op;
+    ["create","extend","snapshot","init"].forEach(op=>$("form-"+op).hidden = op!==state.op);
+    $("msg").textContent=""; refresh();
+  };
+});
+document.querySelectorAll("input,select").forEach(el=>el.addEventListener("input",refresh));
+
+$("apply").onclick=()=>{
+  const msg=$("msg"); msg.className="msg";
+  if(state.op==="create"){
+    const name=$("lv-name").value.trim(), size=+$("lv-size").value;
+    if(!NAME.test(name)){ msg.textContent="الاسم ما صالحش: غير حروف وأرقام و _ . -"; msg.classList.add("err"); return; }
+    if(state.lvs.some(l=>l.name===name)){ msg.textContent="هاد الاسم ديجا كاين فالـVG."; msg.classList.add("err"); return; }
+    if(size>free()){ msg.textContent=`ما كاينش بلاصة كافية: بقى غير ${free()}G free فالـpool. فعّل /dev/sdc ولا صغّر الحجم.`; msg.classList.add("err"); return; }
+    state.lvs.push({name,size,fs:$("lv-fs").value,cls:"lv3"});
+    msg.textContent=`تزاد ${name} (${size}G) فالتجربة. شوف الـpool كيفاش تبدل.`; msg.classList.add("ok");
+  } else if(state.op==="extend"){
+    const lv=state.lvs.find(l=>l.name===$("extend-lv").value), add=+$("extend-size").value;
+    if(add>free()){ msg.textContent=`ما يمكنش نزيدو ${add}G: بقى غير ${free()}G free.`; msg.classList.add("err"); return; }
+    lv.size+=add;
+    msg.textContent=`كبر ${lv.name} ولى ${lv.size}G، والـfilesystem كيكبر معاه بـ --resizefs.`; msg.classList.add("ok");
+  } else if(state.op==="snapshot"){
+    const size=+$("snap-size").value;
+    if(size>free()){ msg.textContent=`الـsnapshot خاصو ${size}G وبقى غير ${free()}G free.`; msg.classList.add("err"); return; }
+    state.lvs.push({name:$("snap-lv").value+"_snap",size,fs:"snap",cls:"lv3"});
+    msg.textContent="تصاوب الـsnapshot فالتجربة. تقدر ترجع ليه إلا وقع مشكل."; msg.classList.add("ok");
+  } else {
+    msg.textContent = poolTotal()
+      ? "الخطة واجدة. فالنسخة الحقيقية، هنا غادي يطلب منك تأكيد صريح قبل pvcreate."
+      : "ختار ديسك واحد على الأقل أولاً.";
+    msg.classList.add(poolTotal()?"ok":"err");
+  }
+  refresh();
+};
+
+$("copy").onclick=async()=>{
+  try{ await navigator.clipboard.writeText($("commands").textContent); $("copy").textContent="تنسخ ✓"; }
+  catch{ $("copy").textContent="ما قدرتش ننسخ"; }
+  setTimeout(()=>$("copy").textContent="نسخ الكوموند",1600);
+};
+
+refresh();
+</script>
+</body>
+</html>
