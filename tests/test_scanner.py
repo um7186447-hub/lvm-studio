@@ -58,5 +58,21 @@ class ScannerStatusTests(unittest.TestCase):
         self.assertEqual([c[1] for c in pkexec_calls], ["pvs", "vgs", "lvs"])
 
 
+    def test_empty_reports_with_lvm_member_means_permission(self):
+        lsblk = {"blockdevices": [
+            {"name": "sdc", "size": "2G", "type": "disk", "fstype": "LVM2_member"}]}
+        empty = {"report": [{"pv": [], "vg": [], "lv": []}]}
+
+        def fake_json(cmd):
+            return lsblk if cmd[0] == "lsblk" else empty
+
+        with mock.patch.object(scanner, "_json", side_effect=fake_json), \
+                mock.patch.object(scanner, "_lvm_report",
+                                  return_value=(empty, "ok")):
+            snap = scanner.collect_snapshot()
+        self.assertFalse(snap.lvm_available)
+        self.assertEqual(snap.lvm_status, "permission")
+
+
 if __name__ == "__main__":
     unittest.main()

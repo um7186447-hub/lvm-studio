@@ -91,6 +91,16 @@ def collect_snapshot() -> StorageSnapshot:
     statuses = {s1, s2, s3}
     if statuses == {"ok"} and pvs is not None and vgs is not None and lvs is not None:
         pv_list, vg_list, lv_list = parse_lvm_reports(pvs, vgs, lvs)
+        # --nolocking can "succeed" with empty reports when metadata is
+        # unreadable (Fedora VM lab test). lsblk seeing an LVM2_member
+        # while pvs reports nothing means we still lack privileges.
+        has_lvm_member = any(
+            node.fstype == "LVM2_member"
+            for disk in disks for node in disk.walk())
+        if has_lvm_member and not pv_list:
+            return StorageSnapshot(
+                disks=disks, lvm_available=False, lvm_status="permission",
+                source="real scan")
         return StorageSnapshot(
             disks=disks, pvs=pv_list, vgs=vg_list, lvs=lv_list,
             lvm_available=True, lvm_status="ok", source="real scan")
