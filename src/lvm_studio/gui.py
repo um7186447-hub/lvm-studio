@@ -256,6 +256,11 @@ class MainWindow(QMainWindow):
         self.vg_combo = QComboBox()
         self.vg_combo.currentTextChanged.connect(self._on_vg_changed)
         vg_row.addWidget(self.vg_combo, stretch=1)
+        self.new_vg_button = QPushButton("+ New VG")
+        self.new_vg_button.setToolTip(
+            "Create a new volume group from the disks ticked on the left")
+        self.new_vg_button.clicked.connect(self._open_new_vg_tab)
+        vg_row.addWidget(self.new_vg_button)
         layout.addLayout(vg_row)
 
         self.tabs = QTabWidget()
@@ -345,6 +350,14 @@ class MainWindow(QMainWindow):
         note.setStyleSheet("color:#ff9a9a")
         form.addRow(note)
         return tab
+
+    def _open_new_vg_tab(self) -> None:
+        self.tabs.setCurrentIndex(3)  # New VG tab
+        self.new_vg_name.setFocus()
+        self.new_vg_name.selectAll()
+        self.statusBar().showMessage(
+            "Tick free disks on the left, name the new VG, then review the plan.",
+            5000)
 
     # -------------------------------------------------------------- data
     def _load_snapshot(self) -> None:

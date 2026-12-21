@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/); versions follow 
 ## [Unreleased]
 
 ### Added
+- "+ New VG" button next to the volume-group selector, opening the
+  New VG tab directly (creating a VG was previously only discoverable
+  through the tab).
+
 - "Scan with privileges" button: when PV/VG/LV listing needs privileges,
   the GUI offers a pkexec read-only scan (pvs/vgs/lvs only) instead of
   requiring the whole GUI to run as root.
